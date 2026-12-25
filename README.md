@@ -2,7 +2,7 @@
 
 Démonstration réalisée par Kokou Hugues Minasseh à partir de données publiques de la BCEAO. Application non officielle, sans lien avec la BCEAO.
 
-**Démo en ligne :** _(lien Streamlit à ajouter)_
+**Démo en ligne :** https://uemoa-assistant.streamlit.app
 
 ## Ce que fait l'application
 1. **Assistant conversationnel en français.** Il répond aux questions sur l'inflation, la politique monétaire, l'inclusion financière et la réglementation bancaire. Il ne répond pas de mémoire : il interroge les données EDEN et dix publications publiques de la BCEAO, et cite la page ou le code de série de chaque information.
