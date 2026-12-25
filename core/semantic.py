@@ -1,9 +1,11 @@
 # Dense search with a multilingual Transformer (sentence embeddings), run through ONNX by fastembed.
 # No GPU and no PyTorch needed, so it runs on the free Streamlit server.
+import threading
 from functools import lru_cache
 from pathlib import Path
 import numpy as np
 
+_LOCK = threading.Lock()   # several visitors can arrive at once: load each model only once, never in parallel (memory)
 DATA = Path(__file__).resolve().parents[1] / "data"
 MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
@@ -16,10 +18,15 @@ def windows(text, size=70, step=35):
     return [" ".join(words[s:s + size]) for s in range(0, len(words) - step, step)]
 
 
-@lru_cache(maxsize=2)
+_models = {}
+
+
 def encoder(model=MODEL):
-    from fastembed import TextEmbedding   # imported here so the app still starts if the package is missing
-    return TextEmbedding(model)
+    with _LOCK:
+        if model not in _models:
+            from fastembed import TextEmbedding   # imported here so the app still starts if the package is missing
+            _models[model] = TextEmbedding(model, threads=2)
+        return _models[model]
 
 
 def embed_texts(texts, model=MODEL):
@@ -47,13 +54,15 @@ def scores(query, n_passages, model=MODEL):
 RERANKER = "BAAI/bge-reranker-v2-m3-int8"
 
 
-@lru_cache(maxsize=1)
 def reranker(model=RERANKER):
-    from fastembed.rerank.cross_encoder import TextCrossEncoder
-    return TextCrossEncoder(model)
+    with _LOCK:
+        if model not in _models:
+            from fastembed.rerank.cross_encoder import TextCrossEncoder
+            _models[model] = TextCrossEncoder(model, threads=2)
+        return _models[model]
 
 
 def rerank(query, passages, model=RERANKER):
     # a cross-encoder reads the question and each passage together, which judges relevance better
     # than comparing two separate vectors, but it is slower, so it only re-orders a short list
-    return np.array(list(reranker(model).rerank(query, passages, batch_size=8)))
+    return np.array(list(reranker(model).rerank(query, passages, batch_size=2)))
