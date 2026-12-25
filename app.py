@@ -200,4 +200,6 @@ with tab_data:
 
 # ---------------- Méthode ----------------
 with tab_about:
+    # show which search engine is really running on this server (the Transformers fall back to TF-IDF if they cannot load)
+    st.caption(f"Moteur de recherche actif sur ce serveur : {search('inflation', k=1)[0]['methode']}.")
     st.markdown(open("METHODE.md", encoding="utf-8").read())
