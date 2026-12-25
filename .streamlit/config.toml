@@ -1,4 +1,9 @@
+# Dark theme with a warm palette inspired by the colours of bceao.int (earth brown and gold).
+# No logo or official visual is used: this is an independent demo.
 [theme]
-base = "light"
-primaryColor = "#1f3b57"
+base = "dark"
+primaryColor = "#F6B738"              # gold, for buttons, sliders and active tabs
+backgroundColor = "#15110E"           # very dark warm brown
+secondaryBackgroundColor = "#251C17"  # panels, inputs, sidebar
+textColor = "#F2EBE5"
 font = "sans serif"

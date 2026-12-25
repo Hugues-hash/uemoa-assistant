@@ -21,11 +21,39 @@ def warm_up():
 
 warm_up()
 
-st.markdown("""<div style="padding:8px 12px;border-radius:6px;background:#eef2f7;color:#333;font-size:0.9rem">
-<b>Démonstration réalisée par un candidat</b> à partir de données publiques de la BCEAO (EDEN et publications sur bceao.int).
+# palette (inspired by bceao.int: earth brown and gold), used by the CSS and the charts below
+GOLD, BROWN, TERRA, SAND, TEXT, MUTED = "#F6B738", "#7B5A4F", "#E07A4F", "#D5C5C0", "#F2EBE5", "#A78F84"
+PAYS_UEMOA = ["Bénin", "Burkina Faso", "Côte d'Ivoire", "Guinée-Bissau", "Mali", "Niger", "Sénégal", "Togo"]
+
+st.markdown(f"""<style>
+  /* header band: brown gradient with a thin gold line underneath */
+  .hero {{background: linear-gradient(120deg, #3A2A22 0%, #5A3E32 55%, #7B5A4F 100%); border-bottom: 3px solid {GOLD};
+          border-radius: 12px; padding: 22px 26px 18px; margin-bottom: 14px;}}
+  .hero h1 {{color: {TEXT}; font-size: 2.1rem; margin: 0 0 4px; padding: 0;}}
+  .hero p {{color: {SAND}; margin: 0 0 12px; font-size: 1rem;}}
+  .chip {{display: inline-block; border: 1px solid rgba(246,183,56,.45); color: {GOLD}; border-radius: 999px;
+          padding: 2px 10px; margin: 0 6px 6px 0; font-size: .8rem;}}
+  .note {{border-left: 3px solid {GOLD}; background: #251C17; color: {SAND}; padding: 8px 12px; border-radius: 6px; font-size: .85rem;}}
+  /* tabs: gold underline on the active tab */
+  .stTabs [data-baseweb="tab-list"] {{gap: 18px; border-bottom: 1px solid #3A2C25;}}
+  .stTabs [aria-selected="true"] {{color: {GOLD} !important;}}
+  /* metric cards */
+  [data-testid="stMetric"] {{background: #251C17; border: 1px solid #3A2C25; border-radius: 10px; padding: 10px 14px;}}
+  [data-testid="stMetricValue"] {{color: {GOLD};}}
+  /* example question buttons */
+  .stButton button {{border: 1px solid #4A372E; background: #1E1713; color: {TEXT}; text-align: left;}}
+  .stButton button:hover {{border-color: {GOLD}; color: {GOLD};}}
+  footer {{visibility: hidden;}}
+</style>""", unsafe_allow_html=True)
+
+st.markdown(f"""<div class="hero">
+  <h1>Assistant statistique UEMOA</h1>
+  <p>Accès aux données par un assistant conversationnel, et prévision de l'inflation dans les huit pays de l'Union.</p>
+  {"".join(f'<span class="chip">{p}</span>' for p in PAYS_UEMOA)}
+</div>
+<div class="note"><b>Démonstration réalisée par un candidat</b> à partir de données publiques de la BCEAO (EDEN et publications sur bceao.int).
 Application non officielle, sans lien avec la BCEAO. Les chiffres doivent être vérifiés dans les sources citées.</div>""", unsafe_allow_html=True)
-st.title("Assistant statistique UEMOA")
-st.caption("Accès aux données par un assistant conversationnel, et prévision de l'inflation dans les huit pays de l'Union.")
+st.write("")
 
 tab_chat, tab_prev, tab_data, tab_about = st.tabs(["Assistant", "Prévision de l'inflation", "Données", "Méthode"])
 
@@ -135,16 +163,19 @@ with tab_prev:
     fp = f[(f.pays == pays) & (f.modele == mod)]
     fig = go.Figure()
     hist = infl.loc["2019":]
-    fig.add_trace(go.Scatter(x=hist.index, y=hist.values, name="Inflation observée (EDEN)", line=dict(color="#1f3b57")))
+    fig.add_trace(go.Scatter(x=hist.index, y=hist.values, name="Inflation observée (EDEN)", line=dict(color=SAND, width=2)))
     fig.add_trace(go.Scatter(x=list(fp.cible) + list(fp.cible[::-1]), y=list(fp.haut_80) + list(fp.bas_80[::-1]),
-                             fill="toself", fillcolor="rgba(70,130,180,0.18)", line=dict(width=0), name="Intervalle à 80 %"))
+                             fill="toself", fillcolor="rgba(246,183,56,0.16)", line=dict(width=0), name="Intervalle à 80 %"))
     # start the forecast line at the last observed month so the two lines join
     fx = [infl.index[-1]] + list(fp.cible); fy = [infl.iloc[-1]] + list(fp.prevision)
-    fig.add_trace(go.Scatter(x=fx, y=fy, mode="lines", name=f"Prévision ({mod})", line=dict(color="#c0392b", dash="dash")))
-    fig.add_hline(y=1, line=dict(color="grey", dash="dot", width=1)); fig.add_hline(y=3, line=dict(color="grey", dash="dot", width=1))
-    fig.update_layout(height=430, yaxis_title="Glissement annuel, %", margin=dict(t=30, b=10), legend=dict(orientation="h", y=-0.15))
+    fig.add_trace(go.Scatter(x=fx, y=fy, mode="lines", name=f"Prévision ({mod})", line=dict(color=GOLD, dash="dash", width=2.5)))
+    # shaded band for the Union's inflation target (1 % to 3 %)
+    fig.add_hrect(y0=1, y1=3, fillcolor="rgba(123,90,79,0.25)", line_width=0)
+    fig.update_layout(height=430, yaxis_title="Glissement annuel, %", margin=dict(t=30, b=10), legend=dict(orientation="h", y=-0.15),
+                      template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=TEXT),
+                      xaxis=dict(gridcolor="#2E241E"), yaxis=dict(gridcolor="#2E241E", zerolinecolor="#4A372E"))
     c2.plotly_chart(fig, width="stretch")
-    c2.caption(f"Lignes pointillées : zone cible de l'inflation de l'Union (1 % à 3 %). Dernier mois observé : {infl.index[-1]:%m/%Y}.")
+    c2.caption(f"Bande brune : zone cible de l'inflation de l'Union (1 % à 3 %). Dernier mois observé : {infl.index[-1]:%m/%Y}.")
 
     st.subheader("Les modèles battent-ils une prévision naïve ?")
     st.write("Test hors échantillon : à chaque mois depuis janvier 2019, chaque modèle ne voit que les données passées et prévoit 1 à 12 mois à l'avance. "
@@ -153,7 +184,7 @@ with tab_prev:
     bb = b if scope == "Huit pays ensemble" else b[b.pays == pays]
     rmse = bb.groupby("h").apply(lambda g: pd.Series({m: np.sqrt(((g.reel - g[m]) ** 2).mean()) for m in MODELS}))
     rmse.index.name = "Horizon (mois)"
-    st.dataframe(rmse.round(2).style.highlight_min(axis=1, color="#d6eadf"), width="stretch")
+    st.dataframe(rmse.round(2).style.highlight_min(axis=1, color="#5A4A1C"), width="stretch")
     rows = []
     for h in [1, 3, 6, 12]:
         g = bb[bb.h == h].sort_values(["pays", "origine"])
@@ -175,14 +206,16 @@ with tab_data:
     sub = d[(d.pays == p2) & (d.libelle.isin(rub))]
     piv = sub.pivot_table(index="date", columns="libelle", values="ipc")
     y = yoy(piv).loc["2018":]
-    st.line_chart(y, height=350)
+    y = y[sorted(y.columns, key=lambda c: c != "Ensemble")]   # headline index first, so it gets the gold line
+    st.line_chart(y, height=350, color=[GOLD, TERRA, SAND, MUTED, "#8FB996", "#7FA7C9", "#C9A0DC", BROWN, "#E8D58C", "#B5651D", "#6C9A8B", "#D98880", "#AAB7B8"][:y.shape[1]])
     st.caption(f"Inflation en glissement annuel calculée à partir de l'IPC mensuel d'EDEN ({EDEN_URL}), tableau prédéfini 20.")
     st.download_button("Télécharger les données (CSV)", y.round(3).to_csv().encode("utf-8"), file_name=f"inflation_{p2}.csv")
 
     st.subheader("Base de données et pipeline ETL")
     st.write("Les données ne sont pas lues dans un fichier Excel : un pipeline les extrait d'EDEN, les contrôle, puis les charge dans une base SQLite "
              "(pays, séries, observations mensuelles). Il tourne chaque mois sur GitHub Actions et chaque exécution est journalisée.")
-    st.graphviz_chart("""digraph { rankdir=LR; node [shape=box, style="rounded,filled", fillcolor="#eef2f7", fontname="Helvetica", fontsize=11];
+    st.graphviz_chart("""digraph { rankdir=LR; bgcolor="transparent"; edge [color="#A78F84"];
+        node [shape=box, style="rounded,filled", fillcolor="#251C17", color="#F6B738", fontcolor="#F2EBE5", fontname="Helvetica", fontsize=11];
         eden [label="EDEN (BCEAO)\ntableau 20"]; t [label="Mise en forme\n+ contrôles qualité"]; db [label="SQLite\npays / series / observations"];
         app [label="Application\net assistant (SQL)"]; log [label="Journal des\nchargements + anomalies"];
         eden -> t -> db -> app; t -> log }""")
