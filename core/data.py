@@ -1,8 +1,10 @@
 # Loading and preparing the public BCEAO price data (EDEN, monthly consumer price index)
+import sqlite3
 import pandas as pd
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parents[1] / "data"
+DB = DATA / "uemoa.db"    # SQLite database filled by scripts/etl_eden.py (schema in db/schema.sql)
 EDEN_URL = "https://edenpub.bceao.int/"
 
 # EDEN country labels -> clean display names
@@ -13,11 +15,16 @@ PAYS = {
 
 
 def load_cpi():
-    # one row per country, CPI division and month
-    df = pd.read_csv(DATA / "ipc_mensuel_tidy.csv", parse_dates=["date"])
-    df["pays"] = df["pays"].map(PAYS)
-    df["libelle"] = df["libelle"].fillna("").str.strip()
-    return df[df["libelle"] != ""]
+    # one row per country, CPI division and month, read from the database view
+    with sqlite3.connect(DB) as con:
+        df = pd.read_sql("SELECT pays, code, libelle, date, ipc FROM v_ipc", con, parse_dates=["date"])
+    return df
+
+
+def last_load():
+    # the latest successful pipeline run, shown in the app
+    with sqlite3.connect(DB) as con:
+        return pd.read_sql("SELECT * FROM chargements ORDER BY id DESC", con)
 
 
 def headline_index(df=None):

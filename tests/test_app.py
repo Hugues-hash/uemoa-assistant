@@ -9,7 +9,7 @@ from core import assistant
 def test_data_covers_all_countries():
     d = load_cpi()
     assert d["pays"].nunique() == 9
-    assert headline_index(d).index.max() == pd.Timestamp("2026-10-01")
+    assert headline_index(d).index.max() >= pd.Timestamp("2026-10-01")
 
 
 def test_togo_october_2026_inflation():
@@ -51,3 +51,16 @@ def test_tool_loop(monkeypatch):
     monkeypatch.setattr(assistant, "OpenAI", FakeClient)
     text, sources = assistant.answer("Inflation au Togo ?", [], "fake-key")
     assert "3,3" in text and sources[0]["type"] == "eden"
+
+
+def test_sql_tool_is_read_only():
+    from core.sql_tool import run_sql
+    top = run_sql("SELECT pays FROM v_inflation WHERE libelle='Ensemble' AND date='2026-10-01' ORDER BY inflation_ga DESC LIMIT 1")
+    assert top["lignes"][0][0] == "Burkina Faso"
+    assert "erreur" in run_sql("DELETE FROM observations")
+    assert "erreur" in run_sql("SELECT 1; DROP TABLE pays")
+
+
+def test_search_without_transformers_still_works():
+    hits = search("pénalités de retard établissement de crédit", k=3, use_transformers=False)
+    assert hits and hits[0]["methode"] == "tf-idf"

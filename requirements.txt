@@ -6,3 +6,4 @@ scipy
 plotly>=5.0
 openai>=1.40
 requests
+fastembed>=0.7

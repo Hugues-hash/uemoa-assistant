@@ -1,11 +1,12 @@
-# The assistant: a language model that may only answer from two tools,
-# a search over public BCEAO documents and a query on EDEN price data.
+# The assistant: a language model that may only answer from its tools:
+# a search over public BCEAO documents, queries on the EDEN price database, and the demo forecasts.
 # Works with any OpenAI-compatible API (OpenAI, or Google Gemini through its OpenAI-compatible endpoint).
 import json
 import pandas as pd
 from openai import OpenAI
 from core.retrieval import search
 from core.data import inflation_table, PAYS, EDEN_URL, DATA
+from core.sql_tool import run_sql, SCHEMA_TEXT
 
 RUBRIQUES = ["Ensemble", "Alimentation", "Transport", "Logement", "Santé", "Enseignement", "Communication",
              "Habillement", "Loisirs", "Ameublement", "Hotels et restaurants", "Boissons alcoolisees, Tabac et stupefiants",
@@ -15,7 +16,7 @@ SYSTEM = """Tu es un assistant de démonstration qui répond aux questions sur l
 Règles strictes :
 - Réponds en français (ou en anglais si la question est en anglais), de façon claire et courte.
 - Utilise UNIQUEMENT les résultats des outils. N'invente aucun chiffre, aucune date, aucune citation.
-- Pour un chiffre de prix ou d'inflation, appelle obtenir_inflation. Pour une explication, une décision ou une règle, appelle chercher_documents.
+- Pour la série d'un pays, appelle obtenir_inflation. Pour un classement, une moyenne ou une comparaison entre plusieurs pays ou rubriques, appelle interroger_base (SQL). Pour une explication, une décision ou une règle, appelle chercher_documents.
 - Cite chaque information : [n] pour un passage de document (numéro donné par l'outil), ou [EDEN, code série] pour une donnée.
 - Les taux d'inflation calculés à partir des indices EDEN (glissement annuel) peuvent différer légèrement des chiffres officiels publiés dans les communiqués. Si les deux apparaissent, donne les deux et signale l'écart.
 - Si les outils ne contiennent pas la réponse, dis-le simplement et propose où chercher. Ne lance pas plus de trois recherches pour une même question.
@@ -35,6 +36,10 @@ TOOLS = [
             "fin": {"type": "string", "description": "AAAA-MM, optionnel"},
             "rubrique": {"type": "string", "enum": RUBRIQUES, "description": "fonction de consommation, 'Ensemble' par défaut"}},
             "required": ["pays"]}}},
+    {"type": "function", "function": {
+        "name": "interroger_base",
+        "description": "Exécute une requête SQL SELECT (SQLite, lecture seule, 200 lignes au plus) sur la base des prix EDEN. " + SCHEMA_TEXT,
+        "parameters": {"type": "object", "properties": {"requete_sql": {"type": "string", "description": "une seule requête SELECT"}}, "required": ["requete_sql"]}}},
     {"type": "function", "function": {
         "name": "obtenir_prevision",
         "description": "Prévisions d'inflation (glissement annuel) de novembre 2026 à octobre 2027 produites par le modèle de démonstration de cette application, avec intervalle à 80 % et erreur passée.",
@@ -58,6 +63,11 @@ def run_tool(name, args, sources):
         tab = tab.tail(36)  # keep the answer short
         sources.append({"type": "eden", "title": f"EDEN, IPC mensuel, {args['pays']}, {args.get('rubrique', 'Ensemble')}", "code": code, "url": EDEN_URL})
         return {"source": f"EDEN code {code}", "donnees": {d.strftime("%Y-%m"): {"indice": float(r.iloc[0]), "inflation_%": float(r.iloc[1])} for d, r in tab.iterrows()}}
+    if name == "interroger_base":
+        res = run_sql(args.get("requete_sql", ""))
+        if "erreur" not in res:
+            sources.append({"type": "sql", "title": "Base des prix EDEN (requête SQL)", "code": args["requete_sql"], "url": EDEN_URL})
+        return res
     if name == "obtenir_prevision":
         fc = pd.read_csv(DATA / "previsions.csv")
         fc = fc[(fc.pays == args["pays"]) & (fc.modele == "Combinaison")]

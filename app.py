@@ -4,11 +4,22 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from core.data import load_cpi, headline_index, yoy, DATA, EDEN_URL
+from core.data import load_cpi, headline_index, yoy, last_load, DATA, DB, EDEN_URL
 from core.retrieval import search
 from core.forecast import dm_test
 
 st.set_page_config(page_title="Assistant statistique UEMOA (démo)", layout="wide")
+
+
+@st.cache_resource(show_spinner=False)
+def warm_up():
+    # load the two Transformer models in the background once per server, so the first question is not slow
+    import threading
+    threading.Thread(target=lambda: search("inflation", k=1), daemon=True).start()
+    return True
+
+
+warm_up()
 
 st.markdown("""<div style="padding:8px 12px;border-radius:6px;background:#eef2f7;color:#333;font-size:0.9rem">
 <b>Démonstration réalisée par un candidat</b> à partir de données publiques de la BCEAO (EDEN et publications sur bceao.int).
@@ -65,7 +76,7 @@ with tab_chat:
              "Chaque réponse cite sa source.")
     examples = ["Quelle était l'inflation au Togo en octobre 2026 ?",
                 "Pourquoi le Comité de Politique Monétaire a-t-il maintenu ses taux en décembre 2026 ?",
-                "Comparez l'inflation alimentaire au Sénégal et au Mali depuis janvier 2026.",
+                "Quel pays de l'UEMOA avait l'inflation la plus élevée en octobre 2026 ?",
                 "Que prévoit le modèle pour l'inflation au Burkina Faso en 2027 ?"]
     cols = st.columns(len(examples))
     clicked = None
@@ -106,6 +117,9 @@ with tab_chat:
                                 st.markdown(f"[{i}] {s['title']}, page {s['page']} ([PDF]({s['url']}))")
                             elif s["type"] == "eden":
                                 st.markdown(f"[{i}] {s['title']}, série {s['code']} ([EDEN]({s['url']}))")
+                            elif s["type"] == "sql":
+                                st.markdown(f"[{i}] {s['title']} :")
+                                st.code(s["code"], language="sql")
                             else:
                                 st.markdown(f"[{i}] {s['title']}")
         st.session_state.msgs.append({"role": "assistant", "content": text})
@@ -130,7 +144,7 @@ with tab_prev:
     fig.add_hline(y=1, line=dict(color="grey", dash="dot", width=1)); fig.add_hline(y=3, line=dict(color="grey", dash="dot", width=1))
     fig.update_layout(height=430, yaxis_title="Glissement annuel, %", margin=dict(t=30, b=10), legend=dict(orientation="h", y=-0.15))
     c2.plotly_chart(fig, width="stretch")
-    c2.caption("Lignes pointillées : zone cible de l'inflation de l'Union (1 % à 3 %). Dernier mois observé : octobre 2026.")
+    c2.caption(f"Lignes pointillées : zone cible de l'inflation de l'Union (1 % à 3 %). Dernier mois observé : {infl.index[-1]:%m/%Y}.")
 
     st.subheader("Les modèles battent-ils une prévision naïve ?")
     st.write("Test hors échantillon : à chaque mois depuis janvier 2019, chaque modèle ne voit que les données passées et prévoit 1 à 12 mois à l'avance. "
@@ -162,8 +176,27 @@ with tab_data:
     piv = sub.pivot_table(index="date", columns="libelle", values="ipc")
     y = yoy(piv).loc["2018":]
     st.line_chart(y, height=350)
-    st.caption(f"Inflation en glissement annuel calculée à partir de l'IPC mensuel d'EDEN ({EDEN_URL}), tableau prédéfini 20, extrait le 24 décembre 2026.")
+    st.caption(f"Inflation en glissement annuel calculée à partir de l'IPC mensuel d'EDEN ({EDEN_URL}), tableau prédéfini 20.")
     st.download_button("Télécharger les données (CSV)", y.round(3).to_csv().encode("utf-8"), file_name=f"inflation_{p2}.csv")
+
+    st.subheader("Base de données et pipeline ETL")
+    st.write("Les données ne sont pas lues dans un fichier Excel : un pipeline les extrait d'EDEN, les contrôle, puis les charge dans une base SQLite "
+             "(pays, séries, observations mensuelles). Il tourne chaque mois sur GitHub Actions et chaque exécution est journalisée.")
+    st.graphviz_chart("""digraph { rankdir=LR; node [shape=box, style="rounded,filled", fillcolor="#eef2f7", fontname="Helvetica", fontsize=11];
+        eden [label="EDEN (BCEAO)\ntableau 20"]; t [label="Mise en forme\n+ contrôles qualité"]; db [label="SQLite\npays / series / observations"];
+        app [label="Application\net assistant (SQL)"]; log [label="Journal des\nchargements + anomalies"];
+        eden -> t -> db -> app; t -> log }""")
+    runs = last_load()
+    ok = runs[runs.statut.isin(["succes", "rien_de_nouveau"])]
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Observations en base", f"{len(d):,}".replace(",", " "))
+    c2.metric("Séries", d.code.nunique())
+    c3.metric("Dernier mois chargé", ok.dernier_mois.iloc[0] if len(ok) else "aucun")
+    with st.expander("Journal des chargements"):
+        st.dataframe(runs[["id", "debut", "source", "lignes_lues", "lignes_ajoutees", "lignes_revisees", "dernier_mois", "statut", "message"]],
+                     width="stretch", hide_index=True)
+    with st.expander("Schéma de la base (db/schema.sql)"):
+        st.code(open("db/schema.sql", encoding="utf-8").read(), language="sql")
 
 # ---------------- Méthode ----------------
 with tab_about:
