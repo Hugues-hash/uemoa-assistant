@@ -49,6 +49,9 @@ st.markdown(f"""<style>
   /* example question buttons */
   .stButton button {{border: 1px solid #4A372E; background: #1E1713; color: {TEXT}; text-align: left;}}
   .stButton button:hover {{border-color: {GOLD}; color: {GOLD};}}
+  /* multiselect chips: soft dark chips with gold text instead of solid gold blocks */
+  [data-testid="stMultiSelect"] [data-tag], [data-baseweb="tag"] {{background-color: #3A2C25 !important; border: 1px solid rgba(246,183,56,.45) !important; color: {GOLD} !important;}}
+  [data-testid="stMultiSelect"] [data-tag] span, [data-testid="stMultiSelect"] [data-tag] button {{color: {GOLD} !important;}}
   footer {{visibility: hidden;}}
 </style>""", unsafe_allow_html=True)
 
