@@ -23,6 +23,12 @@ warm_up()
 
 # palette (inspired by bceao.int: earth brown and gold), used by the CSS and the charts below
 GOLD, BROWN, TERRA, SAND, TEXT, MUTED = "#F6B738", "#7B5A4F", "#E07A4F", "#D5C5C0", "#F2EBE5", "#A78F84"
+# shared look for every chart: dark, readable labels, one clear hover box per month (French number format)
+CHART = dict(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", separators=", ",
+             font=dict(color=TEXT, size=14), margin=dict(t=30, b=10), legend=dict(orientation="h", y=-0.15),
+             hovermode="x unified", hoverlabel=dict(bgcolor="#2A201B", bordercolor=GOLD, font=dict(color=TEXT, size=15)),
+             xaxis=dict(gridcolor="#2E241E", hoverformat="%m/%Y", tickfont=dict(size=13), spikecolor="#7B5A4F", spikethickness=1, spikedash="dot"),
+             yaxis=dict(gridcolor="#2E241E", zerolinecolor="#4A372E", tickfont=dict(size=13)))
 PAYS_UEMOA = ["Bénin", "Burkina Faso", "Côte d'Ivoire", "Guinée-Bissau", "Mali", "Niger", "Sénégal", "Togo"]
 
 st.markdown(f"""<style>
@@ -163,17 +169,22 @@ with tab_prev:
     fp = f[(f.pays == pays) & (f.modele == mod)]
     fig = go.Figure()
     hist = infl.loc["2019":]
-    fig.add_trace(go.Scatter(x=hist.index, y=hist.values, name="Inflation observée (EDEN)", line=dict(color=SAND, width=2)))
-    fig.add_trace(go.Scatter(x=list(fp.cible) + list(fp.cible[::-1]), y=list(fp.haut_80) + list(fp.bas_80[::-1]),
-                             fill="toself", fillcolor="rgba(246,183,56,0.16)", line=dict(width=0), name="Intervalle à 80 %"))
-    # start the forecast line at the last observed month so the two lines join
+    fig.add_trace(go.Scatter(x=hist.index, y=hist.values, name="Inflation observée (EDEN)", line=dict(color=SAND, width=2),
+                             hovertemplate="Observée : %{y:.2f} %<extra></extra>"))
+    # 80 % interval drawn as two lines with the area between them filled; they show no hover label of their own
+    fig.add_trace(go.Scatter(x=fp.cible, y=fp.bas_80, mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=fp.cible, y=fp.haut_80, mode="lines", fill="tonexty", fillcolor="rgba(246,183,56,0.18)", line=dict(width=0),
+                             name="Intervalle à 80 %", hoverinfo="skip"))
+    # start the forecast line at the last observed month so the two lines join;
+    # the interval bounds travel with each point (customdata) so the hover label can show them
     fx = [infl.index[-1]] + list(fp.cible); fy = [infl.iloc[-1]] + list(fp.prevision)
-    fig.add_trace(go.Scatter(x=fx, y=fy, mode="lines", name=f"Prévision ({mod})", line=dict(color=GOLD, dash="dash", width=2.5)))
+    bounds = [[infl.iloc[-1], infl.iloc[-1]]] + fp[["bas_80", "haut_80"]].values.tolist()
+    fig.add_trace(go.Scatter(x=fx, y=fy, mode="lines+markers", name=f"Prévision ({mod})", customdata=bounds,
+                             line=dict(color=GOLD, dash="dash", width=2.5), marker=dict(size=5, color=GOLD),
+                             hovertemplate="Prévision : %{y:.2f} %<br>Intervalle à 80 % : %{customdata[0]:.2f} à %{customdata[1]:.2f} %<extra></extra>"))
     # shaded band for the Union's inflation target (1 % to 3 %)
     fig.add_hrect(y0=1, y1=3, fillcolor="rgba(123,90,79,0.25)", line_width=0)
-    fig.update_layout(height=430, yaxis_title="Glissement annuel, %", margin=dict(t=30, b=10), legend=dict(orientation="h", y=-0.15),
-                      template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=TEXT),
-                      xaxis=dict(gridcolor="#2E241E"), yaxis=dict(gridcolor="#2E241E", zerolinecolor="#4A372E"))
+    fig.update_layout(**CHART, height=450, yaxis_title="Glissement annuel, %")
     c2.plotly_chart(fig, width="stretch")
     c2.caption(f"Bande brune : zone cible de l'inflation de l'Union (1 % à 3 %). Dernier mois observé : {infl.index[-1]:%m/%Y}.")
 
@@ -207,7 +218,11 @@ with tab_data:
     piv = sub.pivot_table(index="date", columns="libelle", values="ipc")
     y = yoy(piv).loc["2018":]
     y = y[sorted(y.columns, key=lambda c: c != "Ensemble")]   # headline index first, so it gets the gold line
-    st.line_chart(y, height=350, color=[GOLD, TERRA, SAND, MUTED, "#8FB996", "#7FA7C9", "#C9A0DC", BROWN, "#E8D58C", "#B5651D", "#6C9A8B", "#D98880", "#AAB7B8"][:y.shape[1]])
+    colors = [GOLD, TERRA, SAND, "#8FB996", "#7FA7C9", "#C9A0DC", "#E8D58C", "#B5651D", "#6C9A8B", "#D98880", "#AAB7B8", MUTED, BROWN]
+    fig2 = go.Figure([go.Scatter(x=y.index, y=y[c], name=c, line=dict(color=colors[i % len(colors)], width=2),
+                                 hovertemplate=c + " : %{y:.2f} %<extra></extra>") for i, c in enumerate(y.columns)])
+    fig2.update_layout(**CHART, height=380, yaxis_title="Glissement annuel, %")
+    st.plotly_chart(fig2, width="stretch")
     st.caption(f"Inflation en glissement annuel calculée à partir de l'IPC mensuel d'EDEN ({EDEN_URL}), tableau prédéfini 20.")
     st.download_button("Télécharger les données (CSV)", y.round(3).to_csv().encode("utf-8"), file_name=f"inflation_{p2}.csv")
 
