@@ -5,7 +5,15 @@ from functools import lru_cache
 from pathlib import Path
 import numpy as np
 
-_LOCK = threading.Lock()   # several visitors can arrive at once: load each model only once, never in parallel (memory)
+import builtins
+# The loaded models live in one store for the whole server process. Streamlit can re-import this
+# module when the code is updated; a store kept here would then be empty and the models would load
+# a second time, which runs the free server out of memory. builtins survives those re-imports.
+if not hasattr(builtins, "_uemoa_models"):
+    builtins._uemoa_models = {}
+    builtins._uemoa_lock = threading.Lock()
+_models = builtins._uemoa_models
+_LOCK = builtins._uemoa_lock   # several visitors can arrive at once: load each model only once, never in parallel
 DATA = Path(__file__).resolve().parents[1] / "data"
 MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
@@ -16,9 +24,6 @@ def windows(text, size=70, step=35):
     if len(words) <= size:
         return [text]
     return [" ".join(words[s:s + size]) for s in range(0, len(words) - step, step)]
-
-
-_models = {}
 
 
 def encoder(model=MODEL):
